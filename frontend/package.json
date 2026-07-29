@@ -1,0 +1,9 @@
+{
+  "name": "healthos-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HealthOS frontend (Next.js + Tailwind CSS). Not implemented in Phase 0 — this is a structural placeholder only, matching MY_PROJECT_ARCHITECTURE.md's folder layout so the repo shape is finalized from day one.",
+  "scripts": {
+    "dev": "echo 'Frontend not yet implemented — see AI_ROADMAP.md for sequencing.' && exit 1"
+  }
+}

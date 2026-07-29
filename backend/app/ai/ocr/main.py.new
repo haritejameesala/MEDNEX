@@ -1,0 +1,27 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from paddleocr import PaddleOCR
+
+
+class PaddleOCRService:
+    """PaddleOCR wrapper for HealthOS that returns plain extracted text."""
+
+    def __init__(self) -> None:
+        self.ocr = PaddleOCR(lang="en")
+
+    def extract_text(self, image_path: str | Path) -> str:
+        result = self.ocr.predict(str(image_path))
+        full_text: list[str] = []
+
+        for page in result:
+            texts = page.get("rec_texts") or []
+            if not texts:
+                continue
+            full_text.extend(str(text) for text in texts)
+
+        return "\n".join(full_text).strip()
+
+
+ocr = PaddleOCRService()

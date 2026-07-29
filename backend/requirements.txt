@@ -1,0 +1,35 @@
+# =============================================================================
+# HealthOS Backend — Python dependencies (Phase 0: foundation only)
+#
+# Only what's needed to boot FastAPI, connect to Postgres/Redis/Qdrant, and
+# run Celery. Auth libs (passlib/python-jose), AI/ML libs, and API-framework
+# extras are intentionally deferred to the phases that actually use them —
+# per AI_ROADMAP.md, don't pull in dependencies before there's code using them.
+# =============================================================================
+
+# --- Web framework -----------------------------------------------------------
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+
+# --- Settings / validation ----------------------------------------------------
+pydantic==2.9.2
+pydantic-settings==2.5.2
+
+# --- Database (PostgreSQL, async) --------------------------------------------
+sqlalchemy==2.0.35
+asyncpg==0.29.0
+alembic==1.13.2
+
+# psycopg2 is used by Alembic for synchronous migration operations even
+# though the app itself talks to Postgres asynchronously via asyncpg.
+psycopg2-binary==2.9.9
+
+# --- Redis / Celery -----------------------------------------------------------
+redis==5.0.8
+celery==5.4.0
+
+# --- Qdrant (vector DB client — connection setup only in this phase) --------
+qdrant-client==1.11.2
+
+# --- Utilities -----------------------------------------------------------------
+python-dotenv==1.0.1

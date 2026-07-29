@@ -1,0 +1,43 @@
+"""SQLAlchemy ORM models for the HealthOS application."""
+
+from app.models.medical import (
+    AIInsight,
+    AIProcessing,
+    Allergy,
+    ChatHistory,
+    Doctor,
+    Document,
+    Embedding,
+    Hospital,
+    ImagingFinding,
+    ImagingStudy,
+    LabResult,
+    MedicalCondition,
+    MedicalEntity,
+    Medication,
+    Patient,
+    TimelineEvent,
+    User,
+    Visit,
+)
+
+__all__ = [
+    "AIInsight",
+    "AIProcessing",
+    "Allergy",
+    "ChatHistory",
+    "Doctor",
+    "Document",
+    "Embedding",
+    "Hospital",
+    "ImagingFinding",
+    "ImagingStudy",
+    "LabResult",
+    "MedicalCondition",
+    "MedicalEntity",
+    "Medication",
+    "Patient",
+    "TimelineEvent",
+    "User",
+    "Visit",
+]

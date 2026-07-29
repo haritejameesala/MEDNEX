@@ -1,0 +1,25 @@
+# Environment
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Alembic (keep the versions folder, ignore nothing special here yet)
+
+# Node / frontend
+node_modules/
+.next/
+
+# Docker/local data (bind-mounted volumes shouldn't be committed if ever
+# mapped to a host path)
+storage_data/
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
