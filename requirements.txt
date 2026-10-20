@@ -1,0 +1,2 @@
+# MEDNEX dependencies
+-r backend/requirements.txt

@@ -1,0 +1,1 @@
+"""MEDNEX backend application package."""

@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: MEDNEX-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mednex}
+      POSTGRES_USER: ${POSTGRES_USER:-mednex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mednex_dev_password}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mednex} -d ${POSTGRES_DB:-mednex}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: MEDNEX-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MEDNEX_REDIS_PORT:-6380}:6379"
+    volumes:
+      - redis_data:/data
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: MEDNEX-qdrant
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MEDNEX_QDRANT_HTTP_PORT:-6335}:6333"
+      - "127.0.0.1:${MEDNEX_QDRANT_GRPC_PORT:-6336}:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
