@@ -49,9 +49,24 @@ async def mark_all_notifications_read(current_user: User = Depends(get_current_u
 @router.get("/audit")
 async def audit_events(limit: int = Query(default=100, ge=1, le=500), current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     role = _role(current_user)
-    if role not in {"super_admin", "superadmin", "platform_admin", "admin", "hospital_admin"}:
-        raise HTTPException(status_code=403, detail="Administrator access required")
     stmt = select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit)
+    # Each role sees only the audit scope it is entitled to. Doctors see audit
+    # events for patients assigned to them at their hospital; patients see only
+    # events concerning their own linked patient records.
+    if role in {"patient"}:
+        from app.models import Patient
+        own_patient_ids = select(Patient.id).where((Patient.owner_user_id == current_user.id) | (Patient.linked_user_id == current_user.id))
+        stmt = stmt.where(AuditLog.patient_id.in_(own_patient_ids))
+    elif role == "doctor":
+        from app.models import Doctor, Visit
+        doctor = await db.scalar(select(Doctor).where(Doctor.user_id == current_user.id))
+        if doctor is None or current_user.hospital_id is None:
+            stmt = stmt.where(AuditLog.user_id == current_user.id)
+        else:
+            assigned_patient_ids = select(Visit.patient_id).where(Visit.doctor_id == doctor.id, Visit.hospital_id == current_user.hospital_id).distinct()
+            stmt = stmt.where(AuditLog.patient_id.in_(assigned_patient_ids))
+    elif role not in {"super_admin", "superadmin", "platform_admin", "admin", "hospital_admin"}:
+        stmt = stmt.where(AuditLog.user_id == current_user.id)
     # Hospital admins only see their hospital's audit records where the audited
     # patient has a visit at that hospital. Platform admins can see platform-wide metadata.
     if role in {"admin", "hospital_admin"} and current_user.hospital_id is not None:

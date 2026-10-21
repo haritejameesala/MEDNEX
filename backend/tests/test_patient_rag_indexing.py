@@ -21,9 +21,13 @@ class FakeSession:
         self._rows = rows
         self.added = []
         self.commits = 0
+        self.execute_count = 0
 
     async def execute(self, *_args, **_kwargs):
-        return FakeResult(self._rows)
+        # The first query selects documents; the second selects existing
+        # embeddings. This fake has no pre-existing embedding rows.
+        self.execute_count += 1
+        return FakeResult(self._rows if self.execute_count == 1 else [])
 
     def add(self, obj):
         self.added.append(obj)
@@ -56,6 +60,7 @@ def test_index_patient_documents_persists_chunks_and_embeddings(monkeypatch):
     result = asyncio.run(service.index_patient_documents(db=db, patient_id=patient_id))
 
     assert result["indexed_documents"] == 1
-    assert result["indexed_chunks"] == 2
-    assert len(db.added) >= 2
+    assert result["indexed_chunks"] == 1
+    # One Embedding row is persisted for each generated chunk.
+    assert len(db.added) == result["indexed_chunks"]
     assert db.commits >= 1

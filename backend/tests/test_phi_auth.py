@@ -39,7 +39,7 @@ from app.api.v1 import (  # noqa: E402
 from app.core.database import get_db  # noqa: E402
 from app.database import Base
 from app.database.schema_compat import ensure_visit_intake_columns
-from app.models import AuditLog, Document, Patient, User
+from app.models import AuditLog, Document, Patient, PatientConsent, User
 from app.services.documents import DocumentUploadService
 
 PHI_NAME = "ZaraNightingale"
@@ -192,6 +192,26 @@ def _create_patient(
     return response.json()
 
 
+def _grant_ai_consent(factory: async_sessionmaker[AsyncSession], patient_id: str, user_id: str) -> None:
+    async def _run() -> None:
+        async with factory() as session:
+            consent = await session.scalar(
+                select(PatientConsent).where(PatientConsent.patient_id == uuid.UUID(patient_id))
+            )
+            if consent is None:
+                consent = PatientConsent(
+                    patient_id=uuid.UUID(patient_id),
+                    granted_by_user_id=uuid.UUID(user_id),
+                    ai_processing_allowed=True,
+                )
+                session.add(consent)
+            else:
+                consent.ai_processing_allowed = True
+            await session.commit()
+
+    asyncio.run(_run())
+
+
 def _audit_rows(factory: async_sessionmaker[AsyncSession]) -> list[AuditLog]:
     async def _load() -> list[AuditLog]:
         async with factory() as session:
@@ -305,7 +325,7 @@ def test_patient_cannot_read_another_patient_record(api: SimpleNamespace) -> Non
     owner, owner_headers = _auth_user(api, "patient", name="Owner")
     _, stranger_headers = _auth_user(api, "patient", name="Stranger")
     doctor, doctor_headers = _auth_user(api, "doctor", name="Clinician")
-    record = _create_patient(api.client, doctor_headers, owner["id"], PHI_NAME)
+    record = _create_patient(api.client, owner_headers, owner["id"], PHI_NAME)
 
     allowed = api.client.get(f"/api/v1/patients/{record['id']}", headers=owner_headers)
     assert allowed.status_code == 200
@@ -321,16 +341,21 @@ def test_patient_cannot_read_another_patient_record(api: SimpleNamespace) -> Non
 
 
 def test_linked_user_can_read_patient_admin_sees_all(api: SimpleNamespace) -> None:
-    owner, _owner_headers = _auth_user(api, "patient")
+    owner, owner_headers = _auth_user(api, "patient")
     linked, linked_headers = _auth_user(api, "patient")
     admin, admin_headers = _auth_user(api, "admin")
-    record = _create_patient(
-        api.client,
-        admin_headers,
-        owner["id"],
-        PHI_NAME,
-        linked_user_id=linked["id"],
-    )
+    record = _create_patient(api.client, owner_headers, owner["id"], PHI_NAME)
+
+    # Simulate a record link that has already passed the application's
+    # approval workflow. Client-supplied linked_user_id is intentionally ignored.
+    async def _approve_link_for_test() -> None:
+        async with api.factory() as session:
+            patient = await session.get(Patient, uuid.UUID(record["id"]))
+            assert patient is not None
+            patient.linked_user_id = uuid.UUID(linked["id"])
+            await session.commit()
+
+    asyncio.run(_approve_link_for_test())
     linked_get = api.client.get(f"/api/v1/patients/{record['id']}", headers=linked_headers)
     assert linked_get.status_code == 200
     listed = api.client.get("/api/v1/patients", headers=linked_headers)
@@ -362,7 +387,7 @@ def test_patient_list_is_scoped_and_not_audited(api: SimpleNamespace) -> None:
     owner, owner_headers = _auth_user(api, "patient")
     _, stranger_headers = _auth_user(api, "patient")
     doctor, doctor_headers = _auth_user(api, "doctor")
-    record = _create_patient(api.client, doctor_headers, owner["id"], PHI_NAME)
+    record = _create_patient(api.client, owner_headers, owner["id"], PHI_NAME)
     before = len(_audit_rows(api.factory))
 
     stranger_list = api.client.get("/api/v1/patients", headers=stranger_headers)
@@ -378,8 +403,9 @@ def test_patient_list_is_scoped_and_not_audited(api: SimpleNamespace) -> None:
 
 def test_single_patient_get_and_mutations_write_audit(api: SimpleNamespace) -> None:
     owner, owner_headers = _auth_user(api, "patient")
-    doctor, doctor_headers = _auth_user(api, "doctor")
-    record = _create_patient(api.client, doctor_headers, owner["id"], "Pat")
+    _doctor, _doctor_headers = _auth_user(api, "doctor")
+    _admin, admin_headers = _auth_user(api, "admin")
+    record = _create_patient(api.client, owner_headers, owner["id"], "Pat")
     creates = [row for row in _audit_rows(api.factory) if row.action == "create"]
     assert len(creates) == 1
     assert creates[0].resource_type == "patient"
@@ -392,14 +418,14 @@ def test_single_patient_get_and_mutations_write_audit(api: SimpleNamespace) -> N
 
     updated = api.client.put(
         f"/api/v1/patients/{record['id']}",
-        headers=doctor_headers,
+        headers=admin_headers,
         json={"blood_group": "O+"},
     )
     assert updated.status_code == 200
     updates = [row for row in _audit_rows(api.factory) if row.action == "update"]
     assert len(updates) == 1
 
-    deleted = api.client.delete(f"/api/v1/patients/{record['id']}", headers=doctor_headers)
+    deleted = api.client.delete(f"/api/v1/patients/{record['id']}", headers=admin_headers)
     assert deleted.status_code == 204
     deletes = [row for row in _audit_rows(api.factory) if row.action == "delete"]
     assert len(deletes) == 1
@@ -411,7 +437,8 @@ def test_visit_intake_requires_scope_and_audits_create(api: SimpleNamespace) -> 
     owner, owner_headers = _auth_user(api, "patient")
     _, stranger_headers = _auth_user(api, "patient")
     doctor, doctor_headers = _auth_user(api, "doctor")
-    record = _create_patient(api.client, doctor_headers, owner["id"], PHI_NAME)
+    record = _create_patient(api.client, owner_headers, owner["id"], PHI_NAME)
+    _grant_ai_consent(api.factory, record["id"], owner["id"])
     payload = {
         "patient_id": record["id"],
         "text": "Visit date: 2026-03-15\nMedication: DrugX\n",
@@ -421,7 +448,7 @@ def test_visit_intake_requires_scope_and_audits_create(api: SimpleNamespace) -> 
     assert denied.status_code == 403
     _assert_no_phi(denied)
 
-    created = api.client.post("/api/v1/visits/intake", json=payload, headers=owner_headers)
+    created = api.client.post("/api/v1/visits/intake", json=payload, headers=doctor_headers)
     assert created.status_code == 201
     visit_id = created.json()["visit_id"]
     intake_audits = [
@@ -442,7 +469,7 @@ def test_document_upload_401_and_403_ignore_client_uploader(api: SimpleNamespace
     owner, owner_headers = _auth_user(api, "patient")
     stranger, stranger_headers = _auth_user(api, "patient")
     doctor, doctor_headers = _auth_user(api, "doctor")
-    record = _create_patient(api.client, doctor_headers, owner["id"], PHI_NAME)
+    record = _create_patient(api.client, owner_headers, owner["id"], PHI_NAME)
     files = {"file": ("note.txt", b"lab note", "text/plain")}
     denied = api.client.post(
         "/api/v1/documents/upload",
@@ -468,7 +495,7 @@ def test_chat_rejects_client_user_id_and_out_of_scope(api: SimpleNamespace) -> N
     owner, owner_headers = _auth_user(api, "patient")
     stranger, stranger_headers = _auth_user(api, "patient")
     doctor, doctor_headers = _auth_user(api, "doctor")
-    record = _create_patient(api.client, doctor_headers, owner["id"], PHI_NAME)
+    record = _create_patient(api.client, owner_headers, owner["id"], PHI_NAME)
     denied = api.client.post(
         f"/api/v1/chat/patients/{record['id']}",
         headers=stranger_headers,
@@ -482,9 +509,9 @@ def test_chat_rejects_client_user_id_and_out_of_scope(api: SimpleNamespace) -> N
 
 
 def test_register_cannot_mint_staff_role(api: SimpleNamespace) -> None:
-    owner, _owner_headers = _auth_user(api, "patient")
+    owner, owner_headers = _auth_user(api, "patient")
     doctor, doctor_headers = _auth_user(api, "doctor")
-    record = _create_patient(api.client, doctor_headers, owner["id"], PHI_NAME)
+    record = _create_patient(api.client, owner_headers, owner["id"], PHI_NAME)
     created = _register(api.client, f"attacker-{uuid.uuid4().hex[:8]}@example.com", "admin")
     assert created["role"] == "patient"
     headers = _login(api.client, created["email"])
@@ -496,7 +523,8 @@ def test_register_cannot_mint_staff_role(api: SimpleNamespace) -> None:
 def test_save_as_visit_transcript_matches_ocr_shape(api: SimpleNamespace) -> None:
     owner, owner_headers = _auth_user(api, "patient")
     doctor, doctor_headers = _auth_user(api, "doctor")
-    record = _create_patient(api.client, doctor_headers, owner["id"], PHI_NAME)
+    record = _create_patient(api.client, owner_headers, owner["id"], PHI_NAME)
+    _grant_ai_consent(api.factory, record["id"], owner["id"])
     intake_text = (
         "Visit date: 2026-03-15\n"
         "Visit type: consultation\n"
@@ -507,13 +535,13 @@ def test_save_as_visit_transcript_matches_ocr_shape(api: SimpleNamespace) -> Non
     )
     ocr = api.client.post(
         "/api/v1/visits/intake",
-        headers=owner_headers,
+        headers=doctor_headers,
         json={"patient_id": record["id"], "text": intake_text, "modality": "ocr"},
     )
     assert ocr.status_code == 201, ocr.text
     voice = api.client.post(
         "/api/v1/visits/intake",
-        headers=owner_headers,
+        headers=doctor_headers,
         json={
             "patient_id": record["id"],
             "transcript": intake_text,
@@ -538,9 +566,9 @@ def test_save_as_visit_transcript_matches_ocr_shape(api: SimpleNamespace) -> Non
 
 
 def test_rag_index_error_omits_exception_phi(api: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
-    owner, _owner_headers = _auth_user(api, "patient")
+    owner, owner_headers = _auth_user(api, "patient")
     doctor, doctor_headers = _auth_user(api, "doctor")
-    record = _create_patient(api.client, doctor_headers, owner["id"], PHI_NAME)
+    record = _create_patient(api.client, owner_headers, owner["id"], PHI_NAME)
 
     async def _insert_document() -> uuid.UUID:
         async with api.factory() as session:

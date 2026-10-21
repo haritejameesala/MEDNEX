@@ -65,30 +65,57 @@ class ChatService:
             "history": history,
         }
 
+    @staticmethod
+    def _looks_like_pdf_internals(text: str) -> bool:
+        sample = (text or "").strip()[:5000].lower()
+        if not sample:
+            return True
+        markers = ("%pdf-", "/basefont", "endobj", "endstream", "/winansiencoding", "/subtype /type1")
+        marker_hits = sum(marker in sample for marker in markers)
+        # Avoid indexing raw PDF object dictionaries as if they were clinical text.
+        return marker_hits >= 2 or ("%pdf-" in sample and "endobj" in sample)
+
     async def index_patient_documents(
         self,
         *,
         db: AsyncSession,
         patient_id: UUID,
     ) -> dict[str, Any]:
+        """Idempotently index valid document text into SQL-backed embeddings."""
         document_result = await db.execute(
             select(Document)
             .where(Document.patient_id == patient_id)
             .order_by(Document.created_at.asc())
         )
         documents = document_result.scalars().all()
-
         indexed_documents = 0
         indexed_chunks = 0
 
         for document in documents:
-            if not document.ocr_text or not document.ocr_text.strip():
+            text = (document.ocr_text or "").strip()
+            if not text or self._looks_like_pdf_internals(text):
                 continue
 
-            chunks = chunk_text(document.ocr_text, chunk_size=1, overlap=0)
+            existing_result = await db.execute(
+                select(Embedding).where(Embedding.document_id == document.id)
+            )
+            existing = existing_result.scalars().all()
+            if existing and all(
+                not self._looks_like_pdf_internals(
+                    getattr(row, "chunk_text", "")
+                )
+                for row in existing
+            ):
+                continue
+
+            # Replace only this document's stale/binary chunks; do not duplicate
+            # valid existing chunks on every chat message.
+            for row in existing:
+                await db.delete(row)
+
+            chunks = chunk_text(text, chunk_size=4, overlap=1)
             if not chunks:
                 continue
-
             vectors = EmbeddingService.embed_documents(chunks)
             for index, (chunk, vector) in enumerate(zip(chunks, vectors, strict=False)):
                 db.add(
@@ -96,8 +123,8 @@ class ChatService:
                         document_id=document.id,
                         patient_id=patient_id,
                         chunk_number=index,
-                        chunk_text=chunk,
                         vector_id=f"mysql-{uuid4()}",
+                        chunk_text=chunk,
                         chunk_metadata={
                             "document_id": str(document.id),
                             "patient_id": str(patient_id),
@@ -109,7 +136,6 @@ class ChatService:
                     )
                 )
                 indexed_chunks += 1
-
             indexed_documents += 1
 
         await db.commit()
@@ -142,6 +168,8 @@ class ChatService:
         scored_chunks: list[tuple[float, RetrievedChunk]] = []
 
         for embedding in embeddings:
+            if self._looks_like_pdf_internals(embedding.chunk_text):
+                continue
             vector = (embedding.chunk_metadata or {}).get("embedding_vector") or []
             if not vector:
                 continue
@@ -355,9 +383,10 @@ Question
     ) -> dict[str, Any]:
         context = await self._patient_context(db=db, patient_id=patient_id)
 
-        if not context.get("documents"):
-            await self.index_patient_documents(db=db, patient_id=patient_id)
-            context = await self._patient_context(db=db, patient_id=patient_id)
+        # Idempotent: repairs stale raw-PDF chunks and indexes any document that
+        # has extracted text but no embeddings. It does not duplicate valid chunks.
+        await self.index_patient_documents(db=db, patient_id=patient_id)
+        context = await self._patient_context(db=db, patient_id=patient_id)
 
         chunks = await self.retrieve_relevant_chunks(db=db, patient_id=patient_id, question=question)
         if not chunks:
@@ -376,10 +405,18 @@ Question
             )
         )
 
+        mode = "groq"
+        fallback_reason = None
         try:
             answer = LLMProvider.generate(prompt=prompt, temperature=0.1, max_tokens=700)
-        except Exception:
-            logger.info("Chat LLM unavailable patient_id=%s, using grounded fallback", patient_id)
+            if not answer.strip():
+                raise RuntimeError("LLM provider returned an empty answer")
+        except Exception as exc:
+            # Keep clinical content and secrets out of logs; the exception class is
+            # enough to distinguish provider/configuration failures during debugging.
+            logger.warning("Chat LLM unavailable patient_id=%s error_type=%s", patient_id, type(exc).__name__)
+            mode = "fallback"
+            fallback_reason = type(exc).__name__
             answer = self._generate_fallback_answer(
                 question=question,
                 context=context,
@@ -401,6 +438,8 @@ Question
         return {
             "patient_id": str(patient_id),
             "answer": answer,
+            "mode": mode,
+            "fallback_reason": fallback_reason,
             "citations": self._build_citations(context=context, chunks=chunks),
             "stored": True,
         }

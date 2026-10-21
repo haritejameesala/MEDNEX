@@ -118,6 +118,28 @@ async def upload_document(
     return document
 
 
+@router.post("/{document_id}/reprocess", response_model=DocumentResponse)
+async def reprocess_document(
+    document_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Document:
+    """Re-run text extraction and indexing for a previously uploaded document."""
+    document = await require_document_scope(db, current_user, document_id)
+    await require_ai_processing_consent(db, document.patient_id, current_user)
+    service = DocumentUploadService()
+    updated = await service.reprocess_document(db=db, document_id=document_id)
+    await record_audit(
+        db,
+        user=current_user,
+        patient_id=updated.patient_id,
+        action="update",
+        resource_type="document",
+        resource_id=updated.id,
+    )
+    return updated
+
+
 @router.post("/patients/{patient_id}/index")
 async def index_patient_documents(
     patient_id: UUID,

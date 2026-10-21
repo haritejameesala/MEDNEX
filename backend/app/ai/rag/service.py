@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -17,6 +18,8 @@ from app.models import (
     Patient,
 )
 from app.services.vector_store import VectorStoreService
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -109,6 +112,48 @@ class RAGService:
 
         return chunks
 
+    def retrieve_sql_chunks(
+        self,
+        *,
+        query: str,
+        embeddings: list[Embedding],
+        limit: int = 5,
+    ) -> list[RetrievedChunk]:
+        """Fallback retrieval from SQL-stored chunks if Qdrant is empty/offline."""
+        query_vector = self.embed_query(query)
+        scored: list[RetrievedChunk] = []
+        for row in embeddings:
+            text = (row.chunk_text or "").strip()
+            if not text or self._looks_like_pdf_internals(text):
+                continue
+            metadata = row.chunk_metadata or {}
+            vector = metadata.get("embedding_vector") or []
+            if not vector or len(vector) != len(query_vector):
+                continue
+            dot = sum(float(a) * float(b) for a, b in zip(query_vector, vector))
+            norm_a = sum(float(a) ** 2 for a in query_vector) ** 0.5
+            norm_b = sum(float(b) ** 2 for b in vector) ** 0.5
+            score = dot / (norm_a * norm_b) if norm_a and norm_b else 0.0
+            if score > 0:
+                scored.append(RetrievedChunk(
+                    chunk_text=text,
+                    score=score,
+                    metadata={
+                        "document_id": str(row.document_id),
+                        "chunk_number": row.chunk_number,
+                        "file_name": metadata.get("file_name"),
+                        "page_number": metadata.get("page_number"),
+                    },
+                ))
+        scored.sort(key=lambda item: item.score, reverse=True)
+        return scored[:limit]
+
+    @staticmethod
+    def _looks_like_pdf_internals(text: str) -> bool:
+        sample = (text or "").strip()[:5000].lower()
+        markers = ("%pdf-", "endobj", "endstream", "/basefont", "/subtype /type")
+        return not sample or sum(marker in sample for marker in markers) >= 2
+
     def build_prompt(
         self,
         *,
@@ -174,17 +219,23 @@ such as [1], [2].
         db: AsyncSession,
         patient_id: UUID,
         question: str,
-    ):
+    ) -> dict[str, Any]:
+        patient_context = await self.retrieve_patient_context(db=db, patient_id=patient_id)
 
-        patient_context = await self.retrieve_patient_context(
-            db=db,
-            patient_id=patient_id,
-        )
+        chunks: list[RetrievedChunk] = []
+        try:
+            chunks = self.retrieve_qdrant_chunks(patient_id=patient_id, query=question)
+        except Exception as exc:
+            logger.warning(
+                "Qdrant retrieval unavailable patient_id=%s error_type=%s",
+                patient_id, type(exc).__name__,
+            )
 
-        chunks = self.retrieve_qdrant_chunks(
-            patient_id=patient_id,
-            query=question,
-        )
+        if not chunks:
+            chunks = self.retrieve_sql_chunks(
+                query=question,
+                embeddings=patient_context.get("embeddings", []),
+            )
 
         prompt = self.build_prompt(
             question=question,
@@ -192,28 +243,36 @@ such as [1], [2].
             chunks=chunks,
         )
 
+        fallback_reason = None
         try:
-            answer = LLMProvider.generate(
-                prompt=prompt,
-                temperature=0.1,
-                max_tokens=900,
+            answer = LLMProvider.generate(prompt=prompt, temperature=0.1, max_tokens=900)
+            if not answer.strip():
+                raise RuntimeError("LLM provider returned an empty response")
+        except Exception as exc:
+            fallback_reason = type(exc).__name__
+            logger.warning(
+                "RAG LLM unavailable patient_id=%s error_type=%s",
+                patient_id, fallback_reason,
             )
-        except Exception:
             evidence_lines = [f"[{i}] {chunk.chunk_text}" for i, chunk in enumerate(chunks[:3], start=1)]
+            patient = patient_context.get("patient")
             answer = (
-                f"Retrieved context for {patient_context.get('patient').full_name if patient_context.get('patient') else 'patient'}:\n\n"
-                + ("\n".join(evidence_lines) if evidence_lines else "No specific document evidence found.")
-                + "\n\n*(Note: Add GROQ_API_KEY to .env for generative clinical reasoning.)*"
+                f"Retrieved context for {patient.full_name if patient else 'patient'}:\\n\\n"
+                + ("\\n".join(evidence_lines) if evidence_lines else "No relevant document evidence was found. Check that the PDF has extractable text and has been reprocessed.")
+                + "\\n\\n*(Grounded fallback response: the generative AI provider was unavailable. Check GROQ_API_KEY and GROQ_MODEL.)*"
             )
 
         return {
             "patient_id": str(patient_id),
             "answer": answer,
+            "mode": "groq" if fallback_reason is None else "fallback",
+            "fallback_reason": fallback_reason,
             "citations": [
                 {
                     "citation": f"[{i}]",
                     "score": round(chunk.score, 4),
                     "text": chunk.chunk_text,
+                    "file_name": chunk.metadata.get("file_name"),
                 }
                 for i, chunk in enumerate(chunks, start=1)
             ],

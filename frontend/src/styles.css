@@ -28,3 +28,54 @@
 .summary-result pre{white-space:pre-wrap;overflow-wrap:anywhere;font: .8rem/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;margin:0;color:#2d4358}
 @media(max-width:760px){.row-actions{justify-content:flex-start}.clinical-workspace{padding:.7rem}.queue-section .panel-head{flex-direction:column;align-items:flex-start}}
 .metric-trend{display:block;margin-top:.35rem;color:#71819a;font-size:.7rem;font-weight:700}.metric-trend.up{color:#16734c}.metric-trend.down{color:#a12f39}
+
+/* Sidebar navigation must remain usable on short desktop and mobile viewports. */
+.sidebar{height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;overflow:hidden;}
+.sidebar nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#405675 transparent;padding-right:.1rem;}
+.sidebar nav::-webkit-scrollbar{width:6px}
+.sidebar nav::-webkit-scrollbar-thumb{background:#405675;border-radius:6px}
+.brand,.nav-label,.side-status,.signout{flex-shrink:0}
+.side-status{margin-top:.75rem}
+.signout{margin-top:.65rem;margin-bottom:.1rem}
+.top-controls{flex-shrink:0}
+@media(max-width:760px){
+ .sidebar{height:auto;max-height:none;overflow:visible;}
+ .sidebar nav{flex:0 0 auto;min-height:0;overflow-x:auto;overflow-y:hidden;padding-bottom:.2rem;}
+ .nav-label{display:none}
+ .side-status{display:none}
+ .signout{display:flex;flex:0 0 auto;width:100%;margin-top:.45rem;justify-content:flex-start;}
+ .top-controls{margin-top:.2rem;}
+}
+
+/* Clinical AI workspace */
+.ai-workspace{display:grid;gap:1rem;min-width:0}.ai-intro{display:flex;align-items:center;gap:1rem;padding:1.25rem}.ai-brand-icon,.ai-welcome-icon,.ai-file-icon{display:grid;place-items:center;flex:0 0 auto;border-radius:.85rem;background:#e5f7f4;color:#16877f}.ai-brand-icon{width:3.25rem;height:3.25rem}.ai-intro-copy{flex:1;min-width:12rem}.ai-intro-copy h2{margin:.25rem 0}.ai-intro-copy p{max-width:70ch;font-size:.84rem}.ai-patient-picker{display:flex;flex-direction:column;gap:.35rem;min-width:min(18rem,100%);font-size:.75rem;font-weight:800;color:#657792}.ai-patient-picker select{width:100%;max-width:100%;padding:.7rem;border:1px solid var(--line);border-radius:.65rem;background:#fbfcfe;color:#24364e}.ai-consent-notice{display:flex;align-items:center;gap:.8rem;padding:1rem;border:1px solid #f0d8a5;background:#fffaf0;color:#865b14;border-radius:.85rem}.ai-consent-notice>div{flex:1}.ai-consent-notice p{font-size:.82rem;color:#876b39}.ai-empty{padding:2rem;text-align:center}.ai-empty>svg{color:var(--teal);margin-bottom:.6rem}.ai-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(17rem,.8fr);gap:1rem;align-items:start}.ai-chat-panel{padding:0;overflow:hidden;display:flex;flex-direction:column;min-height:35rem}.ai-chat-header{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1.1rem 1.2rem;border-bottom:1px solid var(--line)}.ai-chat-header h3{font-size:1.05rem;margin:.25rem 0}.ai-chat-header p{font-size:.75rem;overflow-wrap:anywhere}.ai-state{font-size:.7rem;font-weight:800;padding:.4rem .6rem;border-radius:2rem;white-space:nowrap}.ai-state.enabled{color:#17694f;background:#e6f8f0}.ai-state.restricted{color:#8c5c16;background:#fff3d9}.ai-disclaimer{margin:.8rem 1rem 0;padding:.65rem .8rem;border:1px solid #e6edf5;border-radius:.6rem;background:#f8fafc;color:#65758c;font-size:.74rem}.ai-messages{display:flex;flex-direction:column;gap:.8rem;min-height:20rem;max-height:55vh;overflow-y:auto;padding:1rem}.ai-welcome{margin:auto;max-width:36rem;text-align:center;padding:1.4rem .5rem}.ai-welcome-icon{width:3rem;height:3rem;margin:0 auto .8rem}.ai-welcome h3{font-size:1.05rem}.ai-welcome p{font-size:.83rem;max-width:48ch;margin:0 auto}.ai-suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-top:1rem}.ai-suggestions button{border:1px solid var(--line);border-radius:.7rem;background:#fff;padding:.65rem;text-align:left;color:#42556e;font-size:.76rem}.ai-suggestions button:hover:not(:disabled){border-color:#8bd7cf;background:#f2fbf9}.ai-message{max-width:92%;border:1px solid var(--line);border-radius:.85rem;padding:.8rem .9rem;background:white;align-self:flex-start;min-width:0}.ai-message.user{align-self:flex-end;background:#eaf7f5;border-color:#ccece6}.ai-message.error{border-color:#ffd4d6;background:#fff3f3;color:#a52c38}.ai-message-label{display:flex;align-items:center;gap:.6rem;font-size:.7rem;font-weight:800;color:#58708a;margin-bottom:.45rem}.ai-message-label em{font-style:normal;font-size:.65rem;font-weight:700;padding:.15rem .4rem;border-radius:2rem;background:#edf1f6;color:#5c6d82}.ai-message-body{white-space:pre-wrap;overflow-wrap:anywhere;color:#2b3d54;font-size:.84rem;line-height:1.65}.ai-citations{margin-top:.7rem;border-top:1px solid #e6edf5;padding-top:.6rem;font-size:.75rem;color:#61738b}.ai-citations summary{display:flex;align-items:center;gap:.35rem;cursor:pointer;font-weight:800}.ai-citations ul{padding-left:1.2rem}.ai-citations li{margin:.5rem 0;overflow-wrap:anywhere}.ai-thinking{display:flex;align-items:center;gap:.25rem;color:#667891;font-size:.8rem}.ai-thinking i{width:.35rem;height:.35rem;border-radius:50%;background:#55bdb3}.ai-composer{border-top:1px solid var(--line);padding:1rem;background:#fbfcfe}.ai-composer textarea{display:block;width:100%;resize:vertical;min-height:4.3rem;border:1px solid var(--line);border-radius:.7rem;padding:.8rem;background:white;color:#26384f}.ai-composer-footer{display:flex;align-items:center;justify-content:space-between;gap:.8rem;margin-top:.6rem}.ai-composer-footer small{font-size:.7rem;color:#8190a4}.ai-documents{position:sticky;top:1rem}.ai-documents-heading{display:flex;gap:.7rem;align-items:center;margin-bottom:.9rem;color:var(--teal)}.ai-documents-heading h3{margin:0;color:#24364d}.ai-documents-heading p{font-size:.75rem}.ai-document-list{display:grid}.ai-document{display:flex;align-items:center;gap:.6rem;padding:.7rem 0;border-top:1px solid #edf1f6;min-width:0}.ai-file-icon{width:2.2rem;height:2.2rem;border-radius:.6rem}.ai-document-info{flex:1;min-width:0}.ai-document-info b{display:block;font-size:.76rem;overflow-wrap:anywhere;color:#30445c}.ai-document-info small{display:block;font-size:.68rem;color:#8291a6;overflow-wrap:anywhere}.ai-no-docs{display:grid;justify-items:center;text-align:center;padding:1.5rem .5rem;color:#8291a6}.ai-no-docs p{font-size:.78rem}.ai-source-note{display:flex;align-items:flex-start;gap:.45rem;margin-top:1rem;padding-top:.8rem;border-top:1px solid #edf1f6;color:#75869d;font-size:.7rem}.ai-source-note svg{flex-shrink:0;color:var(--teal)}
+@media(max-width:1050px){.ai-layout{grid-template-columns:minmax(0,1fr)}.ai-documents{position:static}.ai-intro{flex-wrap:wrap}.ai-patient-picker{flex:1 1 100%}}
+@media(max-width:760px){.ai-chat-panel{min-height:30rem}.ai-messages{max-height:48vh;min-height:15rem;padding:.7rem}.ai-suggestions{grid-template-columns:1fr}.ai-message{max-width:100%}.ai-chat-header{align-items:flex-start;flex-direction:column}.ai-composer-footer{align-items:flex-start;flex-direction:column}.ai-composer-footer .btn{width:100%}.ai-consent-notice{align-items:flex-start;flex-wrap:wrap}.ai-consent-notice .btn{width:100%}.ai-intro{align-items:flex-start}.ai-brand-icon{width:2.6rem;height:2.6rem}}
+
+/* Document indexing actions in the AI assistant */
+.ai-documents-heading{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}.ai-documents-heading>div{flex:1;min-width:120px}.ai-document-actions{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}.ai-document-actions button:disabled,.ai-documents-heading button:disabled{opacity:.6;cursor:wait}
+
+
+/* AI response formatting and document-card layout refinements */
+.ai-message-body{white-space:normal;overflow-wrap:anywhere;min-width:0}
+.ai-markdown{display:grid;gap:.55rem;min-width:0}
+.ai-markdown p{margin:0;line-height:1.65}
+.ai-markdown h3,.ai-markdown h4,.ai-markdown h5{margin:.35rem 0 0;color:#24364d;line-height:1.35}
+.ai-markdown ul,.ai-markdown ol{margin:0;padding-left:1.25rem;display:grid;gap:.3rem}
+.ai-markdown li{padding-left:.1rem;line-height:1.55}
+.ai-markdown strong{font-weight:750;color:#24364d}
+.ai-markdown code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:#f0f4f8;border-radius:.25rem;padding:.08rem .25rem;font-size:.92em}
+.ai-markdown hr{width:100%;border:0;border-top:1px solid #e6edf5;margin:.2rem 0}
+.ai-table-wrap{max-width:100%;overflow-x:auto;border:1px solid #e4ebf3;border-radius:.6rem}
+.ai-response-table{width:100%;border-collapse:collapse;font-size:.8rem;line-height:1.5;background:#fff}
+.ai-response-table th,.ai-response-table td{text-align:left;vertical-align:top;padding:.55rem .65rem;border-bottom:1px solid #e9eef5;min-width:7rem}
+.ai-response-table th{background:#f5f8fb;color:#30445c;font-weight:750}
+.ai-response-table tr:last-child td{border-bottom:0}
+.ai-document{display:grid;grid-template-columns:2.2rem minmax(0,1fr);align-items:start;column-gap:.65rem;row-gap:.55rem}
+.ai-document .ai-file-icon{grid-column:1;grid-row:1}
+.ai-document-info{grid-column:2;grid-row:1;min-width:0}
+.ai-document-info b{overflow-wrap:break-word;word-break:normal;line-height:1.4}
+.ai-document-info small{margin-top:.2rem;line-height:1.4;overflow-wrap:break-word;word-break:normal}
+.ai-document-actions{grid-column:2;display:flex;align-items:center;justify-content:flex-start;gap:.85rem;flex-wrap:wrap;min-width:0}
+.ai-document-actions button{padding:.25rem 0;white-space:nowrap}
+@media(max-width:760px){.ai-response-table{font-size:.75rem}.ai-response-table th,.ai-response-table td{padding:.45rem;min-width:6rem}.ai-document-actions{gap:.7rem}}
